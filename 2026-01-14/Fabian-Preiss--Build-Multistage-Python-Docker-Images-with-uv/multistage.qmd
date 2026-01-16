@@ -1,0 +1,330 @@
+---
+title: Build Multistage Python Docker Images with uv
+author: Fabian Preiß
+jupyter: python3
+echo: true
+format:
+  revealjs:
+    height: 800
+    center-title-slide: true
+    theme:
+    # theme: blood
+    # theme: dark
+    # theme: league
+    # theme: night
+      - moon
+      - mainstyle.scss
+    slide-number: true
+    # parallax-background-image: assets/bg_tri3_strong_overlay.png
+    parallax-background-size: 200% 200%
+    parallax-background-horizontal: 0
+    parallax-background-vertical: 0
+    controls-layout: bottom-right
+    controls-tutorial: true
+    # use the following if you want to send the html to others
+    embed-resources: true
+    background-repeat: no-repeat
+    preview-links: true
+    # header-includes: |
+    #   <link rel="icon" type="image/svg" sizes="32x32" href="assets/favicon.svg">
+    # footer: |
+    #   <div class="overlay-contact">Digon.IO GmbH - <a href="https://www.linkedin.com/in/fpreiss">https://www.linkedin.com/in/fpreiss</a></div><div class="overlay-branding"><img class="digon_logo_right" src="assets/digon_name_right_white.svg" width="100" heigh="100" /></div>
+# quarto preview multistage.qmd --no-browser --watch-inputs --port 4664 --host 127.0.0.1
+# quarto render multistage.qmd --to html
+# decktape generic --key=ArrowRight --size='1920x1080' -p 100 'http://localhost:4664/' ./multistage.pdf --slides 1-58
+# convert between qmd and ipynb:
+# quarto convert multistage.qmd
+# quarto convert multistage.ipynb
+---
+
+## About Me
+
+<p class="subtitle">Fabian Preiß</p>
+
+* Technical Co-Founder @ Digon.IO GmbH
+* Python developer (12+ years)
+* I like: reproducible builds + simple ops
+
+## What makes a good production image?
+
+::: {.incremental}
+* Fast build time
+* Small image -> fast pulls & startup
+* Reproducibility
+* Minimal overhead and dependencies
+* Few licensing questions
+:::
+
+::: {.fragment}
+We want: **only what we actually run** in the final image
+:::
+
+## A typical python image
+
+```{.Dockerfile}
+FROM python:3.13.5-slim-bookworm
+
+WORKDIR /app
+
+COPY pyproject.toml uv.lock ./
+# --locked: fail on outdated lockfile, --no-dev: disable dev deps
+# --no-install-project: excludes project, improves layer caching
+RUN pip install --no-cache-dir uv && \
+    uv sync --locked --no-dev --no-install-project
+
+COPY src/ ./src
+RUN uv pip install .
+
+ENV PATH="/app/.venv/bin:${PATH}"
+
+CMD ["python", "-m", "restapipy"]
+```
+
+::: aside
+Build with `docker build -f Dockerfile-simple -t restapipy:simple .`
+:::
+
+## 6 months later: security drift {.smaller}
+
+<p class="subtitle">Images age over time</p>
+
+::: {.fragment}
+
+Naive Debian slim
+
+:::
+
+::: {.fragment}
+
+```{.bash}
+trivy image --quiet restapipy:simple | grep "^Total:" -B2
+restapipy:simple (debian 12.11)
+===============================
+Total: 106 (UNKNOWN: 1, LOW: 65, MEDIUM: 29, HIGH: 8, CRITICAL: 3)
+--
+Python (python-pkg)
+===================
+Total: 2 (UNKNOWN: 0, LOW: 0, MEDIUM: 1, HIGH: 1, CRITICAL: 0)
+```
+
+:::
+
+::: {.fragment}
+
+Multistage + Alpine runtime
+
+:::
+
+::: {.fragment}
+
+```{.bash .smaller}
+trivy image --quiet restapipy:latest | grep "^Total:" -B2
+restapipy:latest (alpine 3.22.1)
+================================
+Total: 13 (UNKNOWN: 0, LOW: 5, MEDIUM: 7, HIGH: 0, CRITICAL: 1)
+--
+Python (python-pkg)
+===================
+Total: 2 (UNKNOWN: 0, LOW: 0, MEDIUM: 1, HIGH: 1, CRITICAL: 0)
+```
+
+:::
+
+## Project structure
+
+<p class="subtitle">Just a boring FastAPI example with uv</p>
+
+```{.bash}
+$ tree -I '__pycache__|*.egg-info'
+.
+├── Dockerfile              # Multistage Docker build script
+├── pyproject.toml          # Project metadata and dependencies
+├── README.md               # Project documentation
+├── uv.lock                 # Locked dependency versions
+└── src                     # Source code directory
+    └── restapipy
+        ├── __init__.py     # Marks the directory as a Python package
+        ├── __main__.py     # Entry point for uvicorn
+        ├── main.py         # FastAPI application logic
+        └── py.typed        # Indicates type annotations are present
+```
+
+## FastAPI endpoint + artifact
+
+<p class="subtitle">One endpoint + a build-time OpenAPI spec</p>
+
+```{.python}
+import json
+from fastapi import FastAPI
+
+app = FastAPI()
+
+
+@app.get("/pythonic_breakfast")
+def _() -> str:
+    return "spam ham eggs"
+
+
+def generate_openapi_json() -> None:
+    openapi_dict = app.openapi()
+    openapi_json = json.dumps(openapi_dict, indent=4)
+
+    with open("openapi.json", "w") as f:
+        f.write(openapi_json)
+```
+
+## Multistage Concept
+
+<p class="subtitle">One Dockerfile, multiple containers</p>
+
+::: {.incremental}
+
+Example:
+
+- **Builder**: create venv + compile/produce artifacts
+- **runtime**: copy venv + artifacts, include what's needed
+:::
+
+## Environment Variables
+
+<p class="subtitle">Some `uv` optimizations</p>
+
+
+```{.Dockerfile}
+ENV UV_LINK_MODE=copy \
+    UV_COMPILE_BYTECODE=1 \
+    UV_PYTHON_DOWNLOADS=never
+```
+
+
+::: {.incremental .small}
+
+- **`UV_LINK_MODE=copy`**
+  - Avoids errors, as UV defaults to hardlinks
+- **`UV_COMPILE_BYTECODE=1`**
+  - Compiles `.py` to `.pyc` during build - speed up startup.
+- **`UV_PYTHON_DOWNLOADS=never`**
+  - Prevents `uv` from using Astral compiled Python binaries.
+:::
+
+
+
+## Dockerfile walk-through
+
+<p class="subtitle">Two containers, one Dockerfile</p>
+
+::: {.fragment}
+
+
+```{.Dockerfile code-line-numbers='1-13|1-4|6-8|9-11|12-13|16-26|16-17|18-20|21-26'}
+# builder stage: /app/.venv + artifacts (python:3.13-alpine)
+FROM python@sha256:610020b9ad8ee92798f1dbe18d5e928d47358db698969d12730f9686ce3a3191 AS builder
+COPY --from=ghcr.io/astral-sh/uv:0.8.3 /uv /uvx /bin/
+WORKDIR /app
+
+# Sync dependencies first for caching
+COPY pyproject.toml uv.lock ./
+RUN uv sync --no-dev --locked --no-editable --no-install-project
+# Project files will change more often -> separate layers
+COPY README.md src ./
+RUN uv sync --no-dev --locked --no-editable
+# Generate build-time Artifact
+RUN uv run --no-sync generate_openapi_json
+
+
+# runtime stage: minimal image (no uv, no compilers, no caches)
+FROM python@sha256:610020b9ad8ee92798f1dbe18d5e928d47358db698969d12730f9686ce3a3191 AS runtime
+# Copy pre-built venv + artifacts (nothing else)
+COPY --from=builder /app/.venv /app/.venv
+COPY --from=builder /app/openapi.json /app/openapi.json
+# Don't run as root
+RUN adduser -D -H worker
+USER worker
+EXPOSE 9876
+ENV PYTHONPATH=/app/.venv/lib/python3.13/site-packages
+CMD ["python", "-m", "restapipy"]
+```
+
+:::
+
+## Reproducibility: Digests vs. Tags
+
+<p class="subtitle">Tags can move. Digests don't.</p>
+
+But how do we update digests?
+
+- By hand (manageable in small deployments)
+- Tooling e.g. renovate
+- Define variables in Dockerfile and pass via `--build-arg`
+
+Example:
+
+```{.Dockerfile}
+FROM "${CUDA_IMAGE}:${CUDA_VERSION}-cudnn${CUDNN_VERSION}-devel-${OS}" as os-builder
+```
+
+## Networking safety note (Docker + firewalls)
+
+<p class="subtitle">Don't accidentally expose your service</p>
+
+::: {.incremental}
+- Docker + firewalls can interact in surprising ways
+- Docker creates `iptable` rules, possibly bypassing firewalls like `ufw` or `firewalld`
+- Safer defaults:
+  - bind to localhost
+  - run behind a proxy in deployment
+:::
+
+## When to change the approach?
+
+<p class="subtitle">Alternative base image</p>
+
+::: {.incremental}
+- Alpine uses `musl` instead of `glibc`
+    - can impact performance
+    - surprises with native extensions
+- Do you need cuda?
+:::
+
+## Takeaways
+
+::: {.incremental .small}
+- Multi-stage builds: **no more build tools in runtime images**
+- Layering: copy lock files first -> faster rebuilds
+- `uv sync` + `uv.lock`: fast and reproducible
+- Pin by digest for reproducibility
+- Alpine is fine for "small & minimal", but Debian/Ubuntu can be "less pain"
+:::
+
+## References
+
+- Original Blog Post - [https://digon.io/en/blog/2025_07_28_python_docker_images_with_uv](https://digon.io/en/blog/2025_07_28_python_docker_images_with_uv)
+- Itamar Turner-Trauring - [https://pythonspeed.com/articles/uv-python-production/](https://pythonspeed.com/articles/uv-python-production/)
+- Hynek Schlawack - [https://hynek.me/articles/docker-uv/](https://hynek.me/articles/docker-uv/)
+
+
+## Thank you 👋
+
+<p class="subtitle">Questions?</p>
+
+<!--
+::: {.fragment}
+
+
+::: {.column width="50%"}
+
+![](assets/transparent_qr.svg){ left=0 width="400" height="400"}
+
+:::
+
+
+::: {.column width="50%"}
+
+![](assets/qr-code-styling.png){ left=0 width="400" height="400"}
+
+
+:::
+
+:::
+
+-->

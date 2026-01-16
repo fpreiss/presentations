@@ -1,0 +1,167 @@
+/*-- scss:rules --*/
+
+// ==== colours ====
+$primary-el: hsl(157, 82%, 75%);
+$primary-l: hsl(157, 82%, 65%);
+$primary: hsl(157, 83%, 55%);
+$primary-d: hsl(157, 82%, 45%);
+$primary-ed: hsl(157, 82%, 35%);
+
+$secondary-el: hsl(20, 82%, 75%);
+$secondary-l: hsl(20, 82%, 65%);
+$secondary: hsl(20, 82%, 55%);
+$secondary-d: hsl(20, 82%, 45%);
+$secondary-ed: hsl(20, 82%, 35%);
+
+$bluish-el: hsl(216, 70%, 32%);
+$bluish-l: hsl(213, 74%, 25%);
+$bluish: hsl(213, 68%, 18%);
+$bluish-d: hsl(214, 52%, 13%);
+$bluish-ed: hsl(215, 33%, 7%);
+
+$grey-el: hsl(203, 24%, 34%);
+$grey-l: hsl(203, 24%, 29%);
+$grey: hsl(203, 24%, 24%);
+$grey-d: hsl(203, 24%, 19%);
+$grey-ed: hsl(201, 24%, 14%);
+
+$white-el: hsl(0, 0%, 100%);
+$white-l: hsl(0, 0%, 095%);
+$white: hsl(0, 0%, 90%);
+$white-d: hsl(0, 0%, 085%);
+$white-ed: hsl(0, 0%, 80%);
+
+$overlay-b: rgba(0, 0, 0, 0.4);
+$overlay-dark-blue: rgba(29, 69, 87, 1);
+
+$color_vars: (
+    // 1-to-1 mappings
+    // use sed to create the entries from the constants file
+    // `sed "s/^$\(.*\): .*/'\1': #{$\1},/" website/scss/_constants.scss`
+    // -- this line is needed for confused formatter --
+    'primary-el': #{$primary-el},
+    'primary-l': #{$primary-l},
+    'primary': #{$primary},
+    'primary-d': #{$primary-d},
+    'primary-ed': #{$primary-ed},
+    'secondary-el': #{$secondary-el},
+    'secondary-l': #{$secondary-l},
+    'secondary': #{$secondary},
+    'secondary-d': #{$secondary-d},
+    'secondary-ed': #{$secondary-ed},
+    'bluish-el': #{$bluish-el},
+    'bluish-l': #{$bluish-l},
+    'bluish': #{$bluish},
+    'bluish-d': #{$bluish-d},
+    'bluish-ed': #{$bluish-ed},
+    'grey-el': #{$grey-el},
+    'grey-l': #{$grey-l},
+    'grey': #{$grey},
+    'grey-d': #{$grey-d},
+    'grey-ed': #{$grey-ed},
+    'white-el': #{$white-el},
+    'white-l': #{$white-l},
+    'white': #{$white},
+    'white-d': #{$white-d},
+    'white-ed': #{$white-ed}
+);
+
+:root {
+    --bg-transparent: #191919d4;
+    --r-heading-text-transform: none;
+    @each $key, $value in $color_vars {
+        --clr-#{$key}: #{$value};
+    }
+}
+
+.secondary {
+    color: var(--clr-secondary);
+}
+
+iframe {
+    z-index: 10;
+}
+
+.grid {
+    display: grid;
+}
+
+.flex {
+    display: flex;
+}
+
+.vh-5 {
+    height: 5rem;
+}
+
+.vh-10 {
+    height: 10rem;
+}
+
+.vh-15 {
+    height: 10rem;
+}
+
+.hw-5 {
+    width: 5rem;
+}
+
+.hw-10 {
+    width: 10rem;
+}
+
+section h2 + p.subtitle,
+.quarto-title-author-name {
+    color: var(--clr-secondary);
+}
+
+div.overlay-contact {
+    color: var(--clr-primary);
+    left: 50%;
+    bottom: 0;
+    transform: translateX(-50%);
+    position: absolute;
+    font-size: 2rem;
+    font-weight: 300;
+}
+
+section.slide {
+    text-align: center;
+    margin-top: 2.5% !important;
+    height: unset !important;
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    align-content: center;
+}
+
+section.slide.left {
+    text-align: left;
+}
+
+div.overlay-branding {
+    left: 0;
+    top: 0;
+    position: fixed;
+    > img {
+        padding: 2rem 2rem;
+        margin: 0;
+        width: 17rem;
+    }
+}
+
+section {
+    b {
+        color: var(--clr-secondary);
+    }
+}
+
+.reveal pre.code-wrapper code {
+    max-height: 600px;
+}
+
+.reveal .slide aside {
+    position: unset !important;
+    text-align: left;
+    margin-top: 20px;
+}
